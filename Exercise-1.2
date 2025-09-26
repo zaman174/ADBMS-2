@@ -1,0 +1,87 @@
+-- ========================================
+-- Setup: Drop & Create Table
+-- ========================================
+DROP TABLE IF EXISTS StudentEnrollments;
+
+CREATE TABLE StudentEnrollments (
+    enrollment_id INT PRIMARY KEY,
+    student_name VARCHAR(100),
+    course_id VARCHAR(10),
+    enrollment_date DATE,
+    UNIQUE KEY uniq_student_course (student_name, course_id)
+);
+
+-- Insert sample data
+INSERT INTO StudentEnrollments (enrollment_id, student_name, course_id, enrollment_date)
+VALUES
+(1, 'Ashish', 'CSE101', '2024-07-01'),
+(2, 'Smaran', 'CSE102', '2024-07-01'),
+(3, 'Vaibhav', 'CSE101', '2024-07-01');
+
+-- ========================================
+-- Part A: Prevent Duplicate Enrollment
+-- ========================================
+-- First insert (will succeed)
+INSERT IGNORE INTO StudentEnrollments (enrollment_id, student_name, course_id, enrollment_date)
+VALUES (4, 'Ashish', 'CSE101', '2024-07-02');
+
+-- Second insert (duplicate, will be ignored, simulates another user trying same enrollment)
+INSERT IGNORE INTO StudentEnrollments (enrollment_id, student_name, course_id, enrollment_date)
+VALUES (5, 'Ashish', 'CSE101', '2024-07-03');
+
+SELECT 'Part A Completed: Duplicate enrollment prevented' AS info;
+
+-- ========================================
+-- Part B: Row-Level Locking Simulation
+-- ========================================
+-- User A locks the row
+START TRANSACTION;
+SELECT * FROM StudentEnrollments
+WHERE student_name = 'Ashish' AND course_id = 'CSE101'
+FOR UPDATE;
+
+-- Simulate User B trying to update (blocked)
+SELECT 'Part B: User B is waiting for lock to be released...' AS info;
+SELECT SLEEP(3);  -- Simulate time delay while row is locked
+
+-- User A updates and commits
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-08-01'
+WHERE student_name = 'Ashish' AND course_id = 'CSE101';
+COMMIT;
+
+SELECT 'Part B Completed: Row-level lock released and update committed' AS info;
+
+-- ========================================
+-- Part C: Demonstrate Consistency with Concurrent Updates
+-- ========================================
+-- User A transaction
+START TRANSACTION;
+SELECT * FROM StudentEnrollments
+WHERE student_name = 'Ashish' AND course_id = 'CSE101'
+FOR UPDATE;
+
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-09-01'
+WHERE student_name = 'Ashish' AND course_id = 'CSE101';
+
+-- Simulate User B waiting
+SELECT 'Part C: User B waits for User A commit...' AS info;
+SELECT SLEEP(3);  -- Simulate delay
+
+-- Commit User A
+COMMIT;
+
+-- User B updates after User A committed
+START TRANSACTION;
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-10-01'
+WHERE student_name = 'Ashish' AND course_id = 'CSE101';
+COMMIT;
+
+SELECT 'Part C Completed: Updates serialized, consistency preserved' AS info;
+
+-- ========================================
+-- Final Data Check
+-- ========================================
+SELECT * FROM StudentEnrollments;
